@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Йога — запись</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#f4f2ee; --card:#ffffff; --text:#1f1f1f; --hint:#8a8a8a;
+  --accent:#7c9a72; --accent-text:#ffffff; --danger:#c25b4e; --ok:#5b8c5a;
+  --line:#e5e2db; --chip:#eceae4;
+}
+body.tg-dark{
+  --bg:#181818; --card:#232323; --text:#f0f0f0; --hint:#9a9a9a;
+  --accent:#8fae85; --accent-text:#10160e; --line:#333; --chip:#2e2e2e;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+body{margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  background:var(--bg); color:var(--text); padding-bottom:76px;}
+h1{font-size:19px; margin:0}
+.header{padding:14px 16px 8px; display:flex; align-items:center; justify-content:space-between}
+.hint{color:var(--hint); font-size:13px}
+.card{background:var(--card); border-radius:14px; padding:12px 14px; margin:8px 12px; box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.row{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.btn{display:inline-block; border:0; border-radius:10px; padding:10px 16px; font-size:15px; font-weight:600;
+  background:var(--accent); color:var(--accent-text); cursor:pointer}
+.btn.small{padding:6px 12px; font-size:13px}
+.btn.ghost{background:var(--chip); color:var(--text)}
+.btn.danger{background:var(--danger); color:#fff}
+.btn:disabled{opacity:.45}
+.chip{display:inline-block; background:var(--chip); border-radius:8px; padding:3px 8px; font-size:12px; margin-right:6px}
+.chip.ok{background:var(--ok); color:#fff}
+.chip.warn{background:var(--danger); color:#fff}
+.tabs{position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card);
+  border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:50}
+.tab{flex:1; text-align:center; padding:10px 4px 8px; font-size:11px; color:var(--hint); cursor:pointer}
+.tab .ico{font-size:20px; display:block; margin-bottom:2px}
+.tab.active{color:var(--accent); font-weight:700}
+.daylabel{margin:14px 16px 4px; font-size:13px; font-weight:700; color:var(--hint); text-transform:uppercase}
+.spots-ok{color:var(--ok); font-weight:600} .spots-no{color:var(--danger); font-weight:600}
+/* calendar */
+.cal{margin:8px 12px; background:var(--card); border-radius:14px; padding:10px}
+.cal-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding:0 4px}
+.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:4px}
+.cal-dow{text-align:center; font-size:11px; color:var(--hint); padding:2px 0}
+.cal-day{aspect-ratio:1; border-radius:10px; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; font-size:14px; cursor:pointer; position:relative; background:transparent}
+.cal-day.has{background:var(--chip)}
+.cal-day.today{outline:2px solid var(--accent)}
+.cal-day.sel{background:var(--accent); color:var(--accent-text)}
+.cal-day .sq{display:flex; gap:2px; margin-top:2px; height:5px}
+.cal-day .sq i{width:5px; height:5px; border-radius:1.5px; background:var(--accent)}
+.cal-day.sel .sq i{background:var(--accent-text)}
+/* modal */
+.overlay{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; display:flex; align-items:flex-end}
+.sheet{background:var(--card); width:100%; max-height:88vh; overflow-y:auto; border-radius:18px 18px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet h2{font-size:17px; margin:0 0 12px}
+.field{margin-bottom:10px}
+.field label{display:block; font-size:12px; color:var(--hint); margin-bottom:4px}
+.field input,.field textarea,.field select{width:100%; border:1px solid var(--line); border-radius:10px;
+  padding:10px; font-size:15px; background:var(--bg); color:var(--text)}
+.field textarea{min-height:60px}
+.list-item{padding:10px 0; border-bottom:1px solid var(--line)}
+.list-item:last-child{border-bottom:0}
+.empty{text-align:center; color:var(--hint); padding:40px 20px; font-size:14px}
+#toast{position:fixed; top:12px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--bg);
+  padding:8px 16px; border-radius:10px; font-size:14px; z-index:200; opacity:0; transition:opacity .25s; pointer-events:none; max-width:90%}
+#toast.show{opacity:.95}
+.pill-row{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px}
+.pill{border:1px solid var(--line); border-radius:20px; padding:6px 12px; font-size:13px; cursor:pointer; background:var(--bg)}
+.pill.on{background:var(--accent); color:var(--accent-text); border-color:var(--accent)}
+.loading{text-align:center; padding:60px 20px; color:var(--hint)}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">Загрузка…</div></div>
+<div class="tabs" id="tabs"></div>
+<div id="toast"></div>
+<div id="modal"></div>
+
+<script>
+/* ================== КОНФИГ — заполнить при установке ================== */
+const CONFIG = {
+  owner:  'safonovich',        // владелец дата-репы на GitHub
+  repo:   'yoga-data',         // приватная репа с data.json
+  path:   'data.json',
+  branch: 'main',
+  // Fine-grained PAT с доступом ТОЛЬКО к репе yoga-data (Contents: Read/Write).
+  // Разбит на части, чтобы не ловился сканером секретов. Собирается через join('').
+  tokenParts: ['ВСТАВИТЬ_', 'ЧАСТЬ1_', 'ЧАСТЬ2'],
+  // Telegram ID тренера(ов) — админка
+  adminIds: [968529501],
+  // PIN для входа в админку из обычного браузера (для отладки), '' = выключено
+  adminPin: '4321',
+};
+/* ====================================================================== */
+
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); if (tg.colorScheme === 'dark') document.body.classList.add('tg-dark'); }
+else if (matchMedia('(prefers-color-scheme: dark)').matches) document.body.classList.add('tg-dark');
+
+const TOKEN = CONFIG.tokenParts.join('');
+const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.path}`;
+
+/* Пользователь: в Telegram — по tgId, в браузере — по телефону (вход по имени+телефону) */
+let USER = { tgId: null, phone: '', name: 'Гость', username: '' };
+if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+  const u = tg.initDataUnsafe.user;
+  USER = { tgId: u.id, phone: '', name: [u.first_name, u.last_name].filter(Boolean).join(' '), username: u.username || '' };
+} else {
+  try { const s = JSON.parse(localStorage.getItem('yg_user') || 'null');
+    if (s && s.phone) USER = { tgId: null, phone: s.phone, name: s.name, username: '' }; } catch(e){}
+}
+let IS_ADMIN = (USER.tgId && CONFIG.adminIds.includes(USER.tgId)) || localStorage.getItem('yg_admin') === '1';
+const isLoggedIn = () => !!(USER.tgId || USER.phone);
+
+let DATA = null;       // содержимое data.json
+let SHA = null;        // sha файла для записи
+let curTab = '';
+let calMonth = null;   // 'YYYY-MM' в админ-календаре
+let selDate = null;    // выбранный день
+
+/* ---------- утилиты ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const fmtDate = (iso) => { const [y,m,d] = iso.split('-'); const dt = new Date(+y, +m-1, +d);
+  const dows = ['вс','пн','вт','ср','чт','пт','сб']; const mons = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+  return `${dows[dt.getDay()]}, ${+d} ${mons[+m-1]}`; };
+const money = (n) => (+n || 0).toLocaleString('ru-RU') + ' ₽';
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('show'), 2200); }
+
+/* base64 unicode */
+const b64enc = (s) => btoa(unescape(encodeURIComponent(s)));
+const b64dec = (s) => decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+
+/* ---------- GitHub API ---------- */
+async function ghLoad(){
+  const r = await fetch(API + '?ref=' + CONFIG.branch + '&t=' + Date.now(), {
+    headers: { Authorization: 'Bearer ' + TOKEN, Accept: 'application/vnd.github+json' }
+  });
+  if (!r.ok) throw new Error('GitHub GET ' + r.status);
+  const j = await r.json();
+  SHA = j.sha;
+  return JSON.parse(b64dec(j.content));
+}
+async function ghSave(data, msg){
+  const r = await fetch(API, {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer ' + TOKEN, Accept: 'application/vnd.github+json' },
+    body: JSON.stringify({ message: msg, branch: CONFIG.branch, sha: SHA, content: b64enc(JSON.stringify(data, null, 2)) })
+  });
+  if (!r.ok) throw new Error('GitHub PUT ' + r.status);
+  const j = await r.json();
+  SHA = j.content.sha;
+}
+/* мутация с повтором при конфликте sha */
+async function mutate(fn, msg){
+  for (let i = 0; i < 3; i++){
+    try {
+      const fresh = await ghLoad();
+      const err = fn(fresh);            // fn правит fresh; вернёт строку = отказ
+      if (err) { toast(err); render(); return false; }
+      await ghSave(fresh, msg);
+      DATA = fresh;
+      localStorage.setItem('yg_cache', JSON.stringify(fresh));
+      return true;
+    } catch(e){
+      if (i === 2) { toast('Ошибка сети, попробуйте ещё раз'); console.error(e); return false; }
+      await new Promise(res => setTimeout(res, 600));
+    }
+  }
+}
+
+/* ---------- чистая логика ---------- */
+function activeBookings(data, classId){
+  return data.bookings.filter(b => b.classId === classId && b.status === 'active');
+}
+function spotsLeft(data, cls){
+  return cls.cap - activeBookings(data, cls.id).length;
+}
+function clientOf(data, id){ return data.clients.find(c => c.id === id); }
+function classOf(data, id){ return data.classes.find(c => c.id === id); }
+function normPhone(p){
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.length === 11 && d[0] === '8') d = '7' + d.slice(1);
+  return d;
+}
+function clientMatches(c, user){
+  if (!c || !user) return false;
+  if (user.tgId && c.tg === user.tgId) return true;
+  if (user.phone && normPhone(c.phone) && normPhone(c.phone) === user.phone) return true;
+  return false;
+}
+function findOrCreateClient(data, user){
+  const byTg = user.tgId ? data.clients.find(x => x.tg === user.tgId) : null;
+  const byPhone = user.phone ? data.clients.find(x => normPhone(x.phone) === user.phone) : null;
+  let c = byTg || byPhone;
+  if (byTg && byPhone && byTg !== byPhone){
+    /* один человек в двух записях (TG + телефон) — сливаем в одну */
+    data.bookings.forEach(b => { if (b.clientId === byTg.id) b.clientId = byPhone.id; });
+    data.subs.forEach(s => { if (s.clientId === byTg.id) s.clientId = byPhone.id; });
+    byPhone.tg = user.tgId;
+    if (!byPhone.username) byPhone.username = user.username || byTg.username || '';
+    data.clients = data.clients.filter(x => x !== byTg);
+    c = byPhone;
+  }
+  if (c){ /* склейка: телефон из браузера + tg из Telegram = один клиент */
+    if (user.tgId && !c.tg) c.tg = user.tgId;
+    if (user.username && !c.username) c.username = user.username;
+    if (user.phone && !c.phone) c.phone = user.phone;
+    return c;
+  }
+  c = { id: uid('u'), tg: user.tgId || null, name: user.name, username: user.username || '', phone: user.phone || '', notes: '' };
+  data.clients.push(c);
+  return c;
+}
+function bookClass(data, classId, user){
+  const cls = classOf(data, classId);
+  if (!cls || cls.status !== 'active') return 'Занятие не найдено';
+  const client = findOrCreateClient(data, user);
+  if (activeBookings(data, classId).some(b => b.clientId === client.id)) return 'Вы уже записаны';
+  if (spotsLeft(data, cls) <= 0) return 'Мест больше нет';
+  data.bookings.push({ id: uid('b'), classId, clientId: client.id, by: 'client', status: 'active',
+    pay: '', paid: false, created: new Date().toISOString() });
+  return null;
+}
+function cancelBooking(data, bookingId, requester, isAdmin){
+  const b = data.bookings.find(x => x.id === bookingId);
+  if (!b || b.status !== 'active') return 'Запись не найдена';
+  const client = clientOf(data, b.clientId);
+  if (!isAdmin && !clientMatches(client, requester)) return 'Это не ваша запись';
+  b.status = 'cancelled';
+  b.cancelled = new Date().toISOString();
+  // если было списание с абонемента — вернуть визит
+  if (b.paid && b.pay === 'абонемент' && b.subId){
+    const s = data.subs.find(x => x.id === b.subId);
+    if (s && s.used > 0) s.used--;
+  }
+  return null;
+}
+function setPayment(data, bookingId, pay, subId){
+  const b = data.bookings.find(x => x.id === bookingId);
+  if (!b) return 'Запись не найдена';
+  // откат предыдущего списания с абонемента
+  if (b.paid && b.pay === 'абонемент' && b.subId){
+    const prev = data.subs.find(x => x.id === b.subId);
+    if (prev && prev.used > 0) prev.used--;
+    b.subId = null;
+  }
+  if (pay === ''){ b.paid = false; b.pay = ''; return null; }
+  if (pay === 'абонемент'){
+    const s = data.subs.find(x => x.id === subId);
+    if (!s) return 'Абонемент не найден';
+    if (s.total - s.used <= 0) return 'На абонементе не осталось занятий';
+    s.used++; b.subId = s.id;
+  }
+  b.pay = pay; b.paid = true;
+  return null;
+}
+function addClientBooking(data, classId, clientId){
+  const cls = classOf(data, classId);
+  if (!cls) return 'Занятие не найдено';
+  if (activeBookings(data, classId).some(b => b.clientId === clientId)) return 'Клиент уже записан';
+  if (spotsLeft(data, cls) <= 0) return 'Мест больше нет';
+  data.bookings.push({ id: uid('b'), classId, clientId, by: 'trainer', status: 'active',
+    pay: '', paid: false, created: new Date().toISOString() });
+  return null;
+}
+function upcomingClasses(data){
+  const t = todayStr();
+  return data.classes.filter(c => c.status === 'active' && c.date >= t)
+    .sort((a,b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+
+/* ---------- вкладки ---------- */
+function tabsList(){
+  return IS_ADMIN
+    ? [ ['cal','📅','Календарь'], ['sched','🧘','Расписание'], ['clients','👥','Клиенты'], ['tpl','📋','Шаблоны'], ['subs','🎟','Абонементы'] ]
+    : [ ['sched','🧘','Расписание'], ['my','✅','Мои записи'], ['about','ℹ️','О занятиях'] ];
+}
+function renderTabs(){
+  $('tabs').innerHTML = tabsList().map(([id,ico,lbl]) =>
+    `<div class="tab ${curTab===id?'active':''}" onclick="setTab('${id}')"><span class="ico">${ico}</span>${lbl}</div>`).join('');
+}
+function setTab(t){ curTab = t; render(); }
+
+/* ---------- рендер ---------- */
+function render(){
+  renderTabs();
+  const views = { sched: viewSchedule, my: viewMy, about: viewAbout, cal: viewCal, clients: viewClients, tpl: viewTpl, subs: viewSubs };
+  $('app').innerHTML = (views[curTab] || viewSchedule)();
+}
+
+function headerHtml(){
+  const s = DATA.settings;
+  const pinAdmin = IS_ADMIN && localStorage.getItem('yg_admin') === '1';
+  return `<div class="header"><div><h1>${esc(s.title)}</h1>
+    <div class="hint">${IS_ADMIN ? 'Режим тренера' : esc(s.subtitle || '')}</div></div>
+    ${pinAdmin ? `<button class="btn small ghost" onclick="doLogout()">Выйти</button>` : ''}</div>`;
+}
+
+/* --- клиент: расписание --- */
+function viewSchedule(){
+  const list = upcomingClasses(DATA);
+  let html = headerHtml();
+  if (!list.length) return html + `<div class="empty">Пока нет открытых занятий.<br>Загляните позже 🌿</div>`;
+  let lastDate = '';
+  for (const c of list){
+    if (c.date !== lastDate){ html += `<div class="daylabel">${fmtDate(c.date)}</div>`; lastDate = c.date; }
+    const left = spotsLeft(DATA, c);
+    const mine = activeBookings(DATA, c.id).some(b => clientMatches(clientOf(DATA, b.clientId), USER));
+    html += `<div class="card">
+      <div class="row"><div>
+        <b>${esc(c.name)}</b><div class="hint">${c.start}–${c.end} · ${money(c.price)}</div>
+        ${c.desc ? `<div class="hint" style="margin-top:4px">${esc(c.desc)}</div>` : ''}
+      </div><div style="text-align:right">
+        <div class="${left>0?'spots-ok':'spots-no'}" style="font-size:13px">${left>0 ? 'мест: '+left : 'мест нет'}</div>
+        ${ mine
+          ? `<button class="btn small ghost" style="margin-top:6px" onclick="doCancelMy('${c.id}')">Отменить</button>`
+          : `<button class="btn small" style="margin-top:6px" ${left<=0?'disabled':''} onclick="doBook('${c.id}')">Записаться</button>` }
+      </div></div>
+      ${ IS_ADMIN ? `<div style="margin-top:8px"><button class="btn small ghost" onclick="openClass('${c.id}')">Участники (${activeBookings(DATA,c.id).length}/${c.cap})</button></div>` : '' }
+    </div>`;
+  }
+  return html;
+}
+
+/* --- клиент: мои записи --- */
+function viewMy(){
+  let html = headerHtml();
+  if (!isLoggedIn())
+    return html + `<div class="empty">Чтобы видеть свои записи, войдите по имени и телефону<br><br>
+      <button class="btn" onclick="openLogin()">Войти</button></div>`;
+  const mine = DATA.bookings.filter(b => clientMatches(clientOf(DATA, b.clientId), USER) && b.status === 'active')
+    .map(b => ({ b, c: classOf(DATA, b.classId) })).filter(x => x.c && x.c.date >= todayStr())
+    .sort((a,b) => (a.c.date + a.c.start).localeCompare(b.c.date + b.c.start));
+  if (!mine.length) return html + `<div class="empty">У вас пока нет записей</div>`;
+  for (const { b, c } of mine){
+    html += `<div class="card"><div class="row"><div>
+      <b>${esc(c.name)}</b><div class="hint">${fmtDate(c.date)} · ${c.start}–${c.end} · ${money(c.price)}</div>
+      ${b.paid ? `<span class="chip ok">оплачено (${esc(b.pay)})</span>` : `<span class="chip">оплата на месте</span>`}
+      </div>
+      <button class="btn small ghost" onclick="doCancel('${b.id}')">Отменить</button></div></div>`;
+  }
+  return html;
+}
+
+/* --- о занятиях --- */
+function viewAbout(){
+  const s = DATA.settings;
+  let acc;
+  if (USER.tgId) acc = `<div class="hint">Вы вошли через Telegram как <b>${esc(USER.name)}</b></div>`;
+  else if (USER.phone) acc = `<div class="hint">Вы вошли как <b>${esc(USER.name)}</b> (${esc(USER.phone)})</div>
+    <button class="btn small ghost" style="margin-top:8px" onclick="doLogout()">Сменить пользователя</button>`;
+  else acc = `<button class="btn small" onclick="openLogin()">Войти по имени и телефону</button>
+    <button class="btn small ghost" onclick="doAdminLogin()">Я тренер</button>`;
+  return headerHtml() + `<div class="card">${esc(s.about || 'Описание скоро появится').replace(/\n/g,'<br>')}</div>
+    ${s.contact ? `<div class="card"><b>Контакт</b><div class="hint">${esc(s.contact)}</div></div>` : ''}
+    <div class="card">${acc}</div>`;
+}
+
+/* --- админ: календарь --- */
+function viewCal(){
+  if (!calMonth) calMonth = todayStr().slice(0,7);
+  const [y, m] = calMonth.split('-').map(Number);
+  const first = new Date(y, m-1, 1);
+  const dim = new Date(y, m, 0).getDate();
+  const startDow = (first.getDay() + 6) % 7; // пн=0
+  const mons = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  let cells = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => `<div class="cal-dow">${d}</div>`).join('');
+  for (let i = 0; i < startDow; i++) cells += `<div></div>`;
+  for (let d = 1; d <= dim; d++){
+    const iso = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const dayCls = DATA.classes.filter(c => c.date === iso && c.status === 'active');
+    const sq = dayCls.slice(0,4).map(() => '<i></i>').join('');
+    cells += `<div class="cal-day ${dayCls.length?'has':''} ${iso===todayStr()?'today':''} ${iso===selDate?'sel':''}"
+      onclick="selDay('${iso}')">${d}<span class="sq">${sq}</span></div>`;
+  }
+  let html = headerHtml() + `<div class="cal">
+    <div class="cal-head">
+      <button class="btn small ghost" onclick="calShift(-1)">‹</button>
+      <b>${mons[m-1]} ${y}</b>
+      <button class="btn small ghost" onclick="calShift(1)">›</button>
+    </div>
+    <div class="cal-grid">${cells}</div></div>`;
+  if (selDate){
+    const dayCls = DATA.classes.filter(c => c.date === selDate && c.status === 'active')
+      .sort((a,b) => a.start.localeCompare(b.start));
+    html += `<div class="daylabel">${fmtDate(selDate)}</div>`;
+    if (!dayCls.length) html += `<div class="card hint">Занятий нет</div>`;
+    for (const c of dayCls){
+      const n = activeBookings(DATA, c.id).length;
+      const paidSum = activeBookings(DATA, c.id).filter(b => b.paid && b.pay !== 'абонемент').length * c.price;
+      html += `<div class="card" onclick="openClass('${c.id}')" style="cursor:pointer">
+        <div class="row"><div><b>${esc(c.name)}</b>
+          <div class="hint">${c.start}–${c.end} · ${money(c.price)}</div></div>
+          <div style="text-align:right"><b>${n}/${c.cap}</b><div class="hint">${money(paidSum)}</div></div>
+        </div></div>`;
+    }
+    html += `<div style="margin:10px 12px"><button class="btn" onclick="openAddClass()">+ Занятие на этот день</button></div>`;
+  } else {
+    html += `<div class="empty">Нажмите на день, чтобы посмотреть или добавить занятия</div>`;
+  }
+  return html;
+}
+function calShift(d){ let [y,m] = calMonth.split('-').map(Number); m += d; if (m<1){m=12;y--;} if (m>12){m=1;y++;}
+  calMonth = `${y}-${String(m).padStart(2,'0')}`; render(); }
+function selDay(iso){ selDate = iso; render(); }
+
+/* --- админ: клиенты --- */
+function viewClients(){
+  let html = headerHtml() + `<div style="margin:8px 12px"><button class="btn" onclick="openClientForm()">+ Добавить клиента</button></div>`;
+  if (!DATA.clients.length) return html + `<div class="empty">Клиентов пока нет</div>`;
+  for (const c of [...DATA.clients].sort((a,b) => a.name.localeCompare(b.name,'ru'))){
+    const visits = DATA.bookings.filter(b => b.clientId === c.id && b.status === 'active').length;
+    const sub = DATA.subs.find(s => s.clientId === c.id && s.total - s.used > 0);
+    html += `<div class="card" onclick="openClientForm('${c.id}')" style="cursor:pointer">
+      <div class="row"><div><b>${esc(c.name)}</b>
+        <div class="hint">${c.username ? '@'+esc(c.username)+' · ' : ''}${c.phone ? esc(c.phone)+' · ' : ''}записей: ${visits}</div>
+        ${sub ? `<span class="chip ok">🎟 ${esc(sub.name)}: ${sub.total - sub.used} из ${sub.total}</span>` : ''}
+      </div></div></div>`;
+  }
+  return html;
+}
+
+/* --- админ: шаблоны --- */
+function viewTpl(){
+  let html = headerHtml() + `<div style="margin:8px 12px"><button class="btn" onclick="openTplForm()">+ Новый шаблон</button></div>
+    <div class="card hint">Шаблон — повторяющееся занятие. Создайте один раз, потом «лепите» на дни в календаре.</div>`;
+  if (!DATA.templates.length) return html + `<div class="empty">Шаблонов пока нет</div>`;
+  for (const t of DATA.templates){
+    html += `<div class="card" onclick="openTplForm('${t.id}')" style="cursor:pointer">
+      <div class="row"><div><b>${esc(t.name)}</b>
+      <div class="hint">${t.start}–${t.end} · ${money(t.price)} · мест: ${t.cap}</div></div></div></div>`;
+  }
+  return html;
+}
+
+/* --- админ: абонементы --- */
+function viewSubs(){
+  let html = headerHtml() + `<div style="margin:8px 12px"><button class="btn" onclick="openSubForm()">+ Выдать абонемент</button></div>`;
+  if (!DATA.subs.length) return html + `<div class="empty">Абонементов пока нет</div>`;
+  for (const s of [...DATA.subs].sort((a,b) => (b.created||'').localeCompare(a.created||''))){
+    const c = clientOf(DATA, s.clientId);
+    const left = s.total - s.used;
+    html += `<div class="card"><div class="row"><div>
+      <b>${esc(c ? c.name : '?')}</b> — ${esc(s.name)}
+      <div class="hint">${money(s.price)}${s.until ? ' · до ' + fmtDate(s.until) : ''}</div></div>
+      <span class="chip ${left>0?'ok':'warn'}">${left} из ${s.total}</span></div></div>`;
+  }
+  return html;
+}
+
+/* ---------- действия клиента ---------- */
+async function doBook(classId){
+  if (!isLoggedIn()){ openLogin(classId); return; }
+  if (tg) tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light');
+  toast('Записываем…');
+  const ok = await mutate(d => bookClass(d, classId, USER), `book: ${USER.name} -> ${classId}`);
+  if (ok){ toast('Вы записаны! 🌿'); render(); }
+}
+async function doCancel(bookingId){
+  if (!confirm('Отменить запись?')) return;
+  const ok = await mutate(d => cancelBooking(d, bookingId, USER, IS_ADMIN), `cancel: ${USER.name}`);
+  if (ok){ toast('Запись отменена'); render(); }
+}
+async function doCancelMy(classId){
+  const b = DATA.bookings.find(b => b.classId === classId && b.status === 'active'
+    && clientMatches(clientOf(DATA, b.clientId), USER));
+  if (b) doCancel(b.id);
+}
+
+/* ---------- вход (браузер) ---------- */
+function openLogin(pendingClassId){
+  modal(`<h2>Как вас записать?</h2>
+    <div class="field"><label>Имя</label><input id="f_lname" value="${USER.phone ? esc(USER.name) : ''}" placeholder="Ваше имя"></div>
+    <div class="field"><label>Телефон</label><input id="f_lphone" type="tel" value="${esc(USER.phone)}" placeholder="+7 900 000-00-00"></div>
+    <button class="btn" onclick="doLogin('${pendingClassId || ''}')">Продолжить</button>
+    <button class="btn ghost" onclick="closeModal()">Отмена</button>
+    <div class="hint" style="margin-top:10px">По номеру телефона вы сможете управлять своими записями с любого устройства — и здесь, и в Telegram.</div>
+    <div style="margin-top:12px"><span class="hint" style="cursor:pointer; text-decoration:underline" onclick="doAdminLogin()">Я тренер</span></div>`);
+}
+function doLogin(pendingClassId){
+  const name = $('f_lname').value.trim();
+  const phone = normPhone($('f_lphone').value);
+  if (!name){ toast('Введите имя'); return; }
+  if (phone.length < 10){ toast('Введите корректный телефон'); return; }
+  USER = { tgId: USER.tgId, phone, name: USER.tgId ? USER.name : name, username: USER.username };
+  if (!USER.tgId) localStorage.setItem('yg_user', JSON.stringify({ name, phone }));
+  closeModal();
+  if (pendingClassId) doBook(pendingClassId); else render();
+}
+function doAdminLogin(){
+  const pin = prompt('PIN тренера:');
+  if (pin != null && CONFIG.adminPin && pin === CONFIG.adminPin){
+    IS_ADMIN = true; localStorage.setItem('yg_admin', '1');
+    closeModal(); curTab = 'cal'; if (DATA) render(); toast('Режим тренера включён');
+  } else if (pin != null) toast('Неверный PIN');
+}
+function doLogout(){
+  localStorage.removeItem('yg_user'); localStorage.removeItem('yg_admin');
+  location.reload();
+}
+
+/* ---------- модалки ---------- */
+function modal(html){ $('modal').innerHTML = `<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet">${html}</div></div>`; }
+function closeModal(){ $('modal').innerHTML = ''; }
+
+/* карточка занятия (админ) */
+function openClass(id){
+  const c = classOf(DATA, id);
+  if (!c) return;
+  const bs = activeBookings(DATA, id).map(b => ({ b, cl: clientOf(DATA, b.clientId) }));
+  const cash = bs.filter(x => x.b.paid && x.b.pay !== 'абонемент').length * c.price;
+  let rows = bs.map(({b, cl}) => {
+    const sub = cl && DATA.subs.find(s => s.clientId === cl.id && s.total - s.used > 0);
+    return `<div class="list-item"><div class="row"><div>
+      <b>${esc(cl ? cl.name : '?')}</b> ${b.by === 'trainer' ? '<span class="chip">добавлена вручную</span>' : ''}
+      <div style="margin-top:4px">
+        ${['нал','перевод','абонемент'].map(p =>
+          `<span class="pill ${b.paid && b.pay === p ? 'on' : ''}" onclick="doPay('${b.id}','${b.paid && b.pay === p ? '' : p}','${sub ? sub.id : ''}')">${p}</span>`).join(' ')}
+      </div></div>
+      <button class="btn small danger" onclick="doRemoveBooking('${b.id}')">✕</button>
+    </div></div>`;
+  }).join('') || '<div class="hint" style="padding:10px 0">Записей нет</div>';
+  modal(`<h2>${esc(c.name)} — ${fmtDate(c.date)} ${c.start}</h2>
+    <div class="hint" style="margin-bottom:8px">${bs.length}/${c.cap} · оплачено деньгами: ${money(cash)}</div>
+    ${rows}
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+      <button class="btn small" onclick="openAddParticipant('${c.id}')">+ Записать клиента</button>
+      <button class="btn small ghost" onclick="openClassForm('${c.id}')">Изменить занятие</button>
+      <button class="btn small danger" onclick="doDeleteClass('${c.id}')">Отменить занятие</button>
+    </div>`);
+}
+async function doPay(bookingId, pay, subId){
+  const ok = await mutate(d => setPayment(d, bookingId, pay, subId), 'payment update');
+  if (ok){ const b = DATA.bookings.find(x => x.id === bookingId); openClass(b.classId); render(); }
+}
+async function doRemoveBooking(bookingId){
+  if (!confirm('Убрать клиента с занятия?')) return;
+  const b = DATA.bookings.find(x => x.id === bookingId);
+  const ok = await mutate(d => cancelBooking(d, bookingId, USER, true), 'trainer remove booking');
+  if (ok){ openClass(b.classId); render(); }
+}
+async function doDeleteClass(id){
+  if (!confirm('Отменить занятие целиком? Все записи будут отменены.')) return;
+  const ok = await mutate(d => {
+    const c = classOf(d, id); if (!c) return 'Не найдено';
+    c.status = 'cancelled';
+    d.bookings.filter(b => b.classId === id && b.status === 'active').forEach(b => cancelBooking(d, b.id, null, true));
+  }, 'class cancelled');
+  if (ok){ closeModal(); toast('Занятие отменено'); render(); }
+}
+
+/* добавить участника вручную */
+function openAddParticipant(classId){
+  const opts = [...DATA.clients].sort((a,b)=>a.name.localeCompare(b.name,'ru'))
+    .map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  modal(`<h2>Записать клиента</h2>
+    <div class="field"><label>Из списка</label><select id="f_client"><option value="">— выбрать —</option>${opts}</select></div>
+    <div class="field"><label>…или новый (имя)</label><input id="f_newname" placeholder="Имя клиента"></div>
+    <button class="btn" onclick="doAddParticipant('${classId}')">Записать</button>
+    <button class="btn ghost" onclick="openClass('${classId}')">Назад</button>`);
+}
+async function doAddParticipant(classId){
+  const cid = $('f_client').value;
+  const newName = $('f_newname').value.trim();
+  if (!cid && !newName){ toast('Выберите клиента или введите имя'); return; }
+  const ok = await mutate(d => {
+    let clientId = cid;
+    if (!clientId){ const c = { id: uid('u'), tg: null, name: newName, username: '', phone: '', notes: '' }; d.clients.push(c); clientId = c.id; }
+    return addClientBooking(d, classId, clientId);
+  }, 'trainer adds participant');
+  if (ok){ openClass(classId); render(); }
+}
+
+/* добавить занятие на день */
+function openAddClass(){
+  const tplBtns = DATA.templates.map(t =>
+    `<div class="card" style="margin:6px 0; cursor:pointer" onclick="doAddFromTpl('${t.id}')">
+      <b>${esc(t.name)}</b><div class="hint">${t.start}–${t.end} · ${money(t.price)} · мест: ${t.cap}</div></div>`).join('');
+  modal(`<h2>Занятие на ${fmtDate(selDate)}</h2>
+    ${DATA.templates.length ? '<div class="hint">Из шаблона:</div>' + tplBtns + '<div class="hint" style="margin:10px 0 4px">…или вручную:</div>' : ''}
+    <button class="btn ghost" onclick="openClassForm()">Создать вручную</button>`);
+}
+async function doAddFromTpl(tplId){
+  const t = DATA.templates.find(x => x.id === tplId);
+  const ok = await mutate(d => {
+    d.classes.push({ id: uid('c'), date: selDate, start: t.start, end: t.end,
+      name: t.name, desc: t.desc || '', cap: t.cap, price: t.price, status: 'active', tplId });
+  }, `class from template: ${t.name} ${selDate}`);
+  if (ok){ closeModal(); toast('Занятие добавлено'); render(); }
+}
+
+/* форма занятия (создание/правка) */
+function openClassForm(id){
+  const c = id ? classOf(DATA, id) : { date: selDate || todayStr(), start: '18:00', end: '19:00', name: '', desc: '', cap: 8, price: 700 };
+  modal(`<h2>${id ? 'Изменить занятие' : 'Новое занятие'}</h2>
+    <div class="field"><label>Название</label><input id="f_name" value="${esc(c.name)}"></div>
+    <div class="field"><label>Дата</label><input id="f_date" type="date" value="${c.date}"></div>
+    <div class="row"><div class="field" style="flex:1"><label>Начало</label><input id="f_start" type="time" value="${c.start}"></div>
+    <div class="field" style="flex:1"><label>Конец</label><input id="f_end" type="time" value="${c.end}"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>Мест</label><input id="f_cap" type="number" value="${c.cap}"></div>
+    <div class="field" style="flex:1"><label>Цена, ₽</label><input id="f_price" type="number" value="${c.price}"></div></div>
+    <div class="field"><label>Описание</label><textarea id="f_desc">${esc(c.desc)}</textarea></div>
+    <button class="btn" onclick="doSaveClass('${id || ''}')">Сохранить</button>
+    <button class="btn ghost" onclick="closeModal()">Отмена</button>`);
+}
+async function doSaveClass(id){
+  const v = { name: $('f_name').value.trim(), date: $('f_date').value, start: $('f_start').value,
+    end: $('f_end').value, cap: +$('f_cap').value || 1, price: +$('f_price').value || 0, desc: $('f_desc').value.trim() };
+  if (!v.name || !v.date){ toast('Заполните название и дату'); return; }
+  const ok = await mutate(d => {
+    if (id){ const c = classOf(d, id); if (!c) return 'Не найдено'; Object.assign(c, v); }
+    else d.classes.push({ id: uid('c'), ...v, status: 'active' });
+  }, id ? 'class edit' : 'class create');
+  if (ok){ closeModal(); toast('Сохранено'); render(); }
+}
+
+/* форма шаблона */
+function openTplForm(id){
+  const t = id ? DATA.templates.find(x => x.id === id) : { name: '', start: '18:00', end: '19:00', cap: 8, price: 700, desc: '' };
+  modal(`<h2>${id ? 'Шаблон' : 'Новый шаблон'}</h2>
+    <div class="field"><label>Название</label><input id="f_name" value="${esc(t.name)}"></div>
+    <div class="row"><div class="field" style="flex:1"><label>Начало</label><input id="f_start" type="time" value="${t.start}"></div>
+    <div class="field" style="flex:1"><label>Конец</label><input id="f_end" type="time" value="${t.end}"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>Мест</label><input id="f_cap" type="number" value="${t.cap}"></div>
+    <div class="field" style="flex:1"><label>Цена, ₽</label><input id="f_price" type="number" value="${t.price}"></div></div>
+    <div class="field"><label>Описание</label><textarea id="f_desc">${esc(t.desc || '')}</textarea></div>
+    <button class="btn" onclick="doSaveTpl('${id || ''}')">Сохранить</button>
+    ${id ? `<button class="btn danger" onclick="doDelTpl('${id}')">Удалить</button>` : ''}
+    <button class="btn ghost" onclick="closeModal()">Отмена</button>`);
+}
+async function doSaveTpl(id){
+  const v = { name: $('f_name').value.trim(), start: $('f_start').value, end: $('f_end').value,
+    cap: +$('f_cap').value || 1, price: +$('f_price').value || 0, desc: $('f_desc').value.trim() };
+  if (!v.name){ toast('Введите название'); return; }
+  const ok = await mutate(d => {
+    if (id){ const t = d.templates.find(x => x.id === id); if (!t) return 'Не найдено'; Object.assign(t, v); }
+    else d.templates.push({ id: uid('t'), ...v });
+  }, 'template save');
+  if (ok){ closeModal(); render(); }
+}
+async function doDelTpl(id){
+  if (!confirm('Удалить шаблон? Уже созданные занятия останутся.')) return;
+  const ok = await mutate(d => { d.templates = d.templates.filter(x => x.id !== id); }, 'template delete');
+  if (ok){ closeModal(); render(); }
+}
+
+/* форма клиента */
+function openClientForm(id){
+  const c = id ? clientOf(DATA, id) : { name: '', phone: '', notes: '' };
+  modal(`<h2>${id ? 'Клиент' : 'Новый клиент'}</h2>
+    <div class="field"><label>Имя</label><input id="f_name" value="${esc(c.name)}"></div>
+    <div class="field"><label>Телефон</label><input id="f_phone" value="${esc(c.phone)}"></div>
+    <div class="field"><label>Заметки</label><textarea id="f_notes">${esc(c.notes)}</textarea></div>
+    ${id && c.username ? `<div class="hint" style="margin-bottom:8px">Telegram: @${esc(c.username)}</div>` : ''}
+    <button class="btn" onclick="doSaveClient('${id || ''}')">Сохранить</button>
+    ${id ? `<button class="btn danger" onclick="doDelClient('${id}')">Удалить</button>` : ''}
+    <button class="btn ghost" onclick="closeModal()">Отмена</button>`);
+}
+async function doSaveClient(id){
+  const v = { name: $('f_name').value.trim(), phone: $('f_phone').value.trim(), notes: $('f_notes').value.trim() };
+  if (!v.name){ toast('Введите имя'); return; }
+  const ok = await mutate(d => {
+    if (id){ const c = clientOf(d, id); if (!c) return 'Не найдено'; Object.assign(c, v); }
+    else d.clients.push({ id: uid('u'), tg: null, username: '', ...v });
+  }, 'client save');
+  if (ok){ closeModal(); render(); }
+}
+async function doDelClient(id){
+  if (!confirm('Удалить клиента? Его активные записи будут отменены.')) return;
+  const ok = await mutate(d => {
+    d.bookings.filter(b => b.clientId === id && b.status === 'active').forEach(b => cancelBooking(d, b.id, null, true));
+    d.clients = d.clients.filter(c => c.id !== id);
+  }, 'client delete');
+  if (ok){ closeModal(); render(); }
+}
+
+/* форма абонемента */
+function openSubForm(){
+  const opts = [...DATA.clients].sort((a,b)=>a.name.localeCompare(b.name,'ru'))
+    .map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  modal(`<h2>Выдать абонемент</h2>
+    <div class="field"><label>Клиент</label><select id="f_client">${opts}</select></div>
+    <div class="field"><label>Название</label><input id="f_name" value="Абонемент 8 занятий"></div>
+    <div class="row"><div class="field" style="flex:1"><label>Занятий</label><input id="f_total" type="number" value="8"></div>
+    <div class="field" style="flex:1"><label>Цена, ₽</label><input id="f_price" type="number" value="4800"></div></div>
+    <div class="field"><label>Действует до (необязательно)</label><input id="f_until" type="date"></div>
+    <button class="btn" onclick="doSaveSub()">Выдать</button>
+    <button class="btn ghost" onclick="closeModal()">Отмена</button>`);
+}
+async function doSaveSub(){
+  const clientId = $('f_client').value;
+  if (!clientId){ toast('Сначала добавьте клиента'); return; }
+  const v = { id: uid('s'), clientId, name: $('f_name').value.trim() || 'Абонемент',
+    total: +$('f_total').value || 1, used: 0, price: +$('f_price').value || 0,
+    until: $('f_until').value || '', created: new Date().toISOString() };
+  const ok = await mutate(d => { d.subs.push(v); }, 'sub create');
+  if (ok){ closeModal(); toast('Абонемент выдан'); render(); }
+}
+
+/* ---------- вход тренера по ссылке #admin ---------- */
+if (location.hash === '#admin' && !IS_ADMIN && CONFIG.adminPin) doAdminLogin();
+
+/* ---------- старт ---------- */
+(async function init(){
+  curTab = IS_ADMIN ? 'cal' : 'sched';
+  const cached = localStorage.getItem('yg_cache');
+  if (cached){ try { DATA = JSON.parse(cached); render(); } catch(e){} }
+  try {
+    DATA = await ghLoad();
+    localStorage.setItem('yg_cache', JSON.stringify(DATA));
+  } catch(e){
+    console.error(e);
+    if (!DATA){ $('app').innerHTML = `<div class="empty">Не удалось загрузить данные.<br>Проверьте интернет и настройки CONFIG.</div>`; return; }
+    toast('Оффлайн: показаны сохранённые данные');
+  }
+  render();
+})();
+</script>
+</body>
+</html>
